@@ -1,6 +1,3 @@
-find_package(OpenSSL 3.6 REQUIRED COMPONENTS SSL)
-
-include(corrosion.cmake)
 
 add_library(CInterfaceOxJsonld_CHelperlib STATIC CInterfaceOxJsonld_CHelperlib.c)
 corrosion_import_crate(MANIFEST_PATH jsonld/Cargo.toml)
@@ -11,15 +8,24 @@ target_sources(CInterfaceOxJsonld INTERFACE
 	FILES
 	include/CInterfaceOxJsonld.h
 )
-target_link_libraries(CInterfaceOxJsonld INTERFACE
-	OpenSSL::SSL
-)
+if(CINTERFACEOXJSONLD_HTTP_SUPPORT)
+	target_link_libraries(CInterfaceOxJsonld INTERFACE OpenSSL::SSL)
+	corrosion_set_features(CInterfaceOxJsonld
+		ALL_FEATURES ON
+		#FEATURES
+	)
+else()
+	corrosion_set_features(CInterfaceOxJsonld
+		ALL_FEATURES OFF
+		#FEATURES
+	)
+endif()
 corrosion_install(TARGETS CInterfaceOxJsonld EXPORT CInterfaceOxJsonldtargets)
 
 
 ## Installation thingies
 
-include(create-readme.cmake)
+#include(create-readme.cmake)
 
 include(CMakePackageConfigHelpers)
 set(ConfigPackageLocation lib/cmake/CInterfaceOxJsonld)

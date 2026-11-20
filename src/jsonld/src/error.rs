@@ -1,5 +1,7 @@
 use std::fmt;
 use std::error;
+
+#[cfg(any(feature = "internet-access"))]
 use oxhttp::model::{StatusCode};
 
 
@@ -9,6 +11,8 @@ pub enum MYERR {
     LocalRead(String),
     HttpBody,
     HttpRequest(Box<dyn error::Error + Send + Sync>),
+
+    #[cfg(any(feature = "internet-access"))]
     HttpStatus(StatusCode),
     HttpBodyTransform(Box<dyn error::Error + Send + Sync>),
     RelativeLoadNoFile(String),
@@ -20,22 +24,13 @@ impl error::Error for MYERR {}
 
 impl fmt::Display for MYERR {
     fn fmt(&self, f: &mut fmt::Formatter) -> fmt::Result {
-        use MYERR::{
-            NotFile,
-            LocalRead,
-            HttpBody,
-            HttpRequest,
-            HttpStatus,
-            HttpBodyTransform,
-            RelativeLoadRead,
-            RelativeLoadNoFile,
-            RelativeLoadUnderBaseIRI,
-        };
+        use MYERR::*;
         match self {
             HttpBody => write!(f,
                 "Failed load over http; body couldnt be constructed."),
             HttpRequest(e) => write!(f,
                 "Failed load over http; request failed: {}", e),
+            #[cfg(any(feature = "internet-access"))]
             HttpStatus(s) => write!(f,
                 "Failed load over http; unhandled response status ({}).", s),
             HttpBodyTransform(e) => write!(f,

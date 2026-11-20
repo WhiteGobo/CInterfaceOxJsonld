@@ -1,9 +1,6 @@
-use oxjsonld::{JsonLdSerializer, WriterJsonLdSerializer};
-
 pub mod config {
     use oxjsonld::{JsonLdSerializer, WriterJsonLdSerializer};
-    use oxrdf::{GraphNameRef, LiteralRef, NamedNodeRef, TermRef, NamedOrBlankNodeRef, BlankNodeRef, BlankNode};
-    use std::error::Error;
+    use oxrdf::{GraphNameRef, NamedNodeRef, TermRef, NamedOrBlankNodeRef, BlankNodeRef, BlankNode};
     use std::collections::HashMap;
 
     pub struct JSONLDSerializer {

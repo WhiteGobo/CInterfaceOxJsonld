@@ -1,5 +1,5 @@
 use std::error::Error;
-use oxjsonld::{JsonLdLoadDocumentOptions, JsonLdRemoteDocument, JsonLdParser};
+use oxjsonld::{JsonLdLoadDocumentOptions, JsonLdRemoteDocument};
 use crate::error::{MYERR, MyIoErr};
 use std::path::PathBuf;
 
@@ -8,6 +8,8 @@ use std::path::PathBuf;
 pub enum LoadDocumentCallbackOption {
     RelativeFile(String, String),
     LocalFile,
+
+    #[cfg(any(feature = "internet-access"))]
     HttpFile,
 }
 
@@ -17,11 +19,7 @@ pub fn call_document_loader(
     callback_functions: &Vec<LoadDocumentCallbackOption>)
     -> Result<JsonLdRemoteDocument, Box<dyn Error + Send + Sync>>
 {
-    use LoadDocumentCallbackOption::{
-        RelativeFile,
-        LocalFile,
-        HttpFile,
-    };
+    use LoadDocumentCallbackOption::*;
     let mut errors = Vec::new();
     for cllbck in callback_functions {
         let result = match cllbck {
@@ -32,6 +30,7 @@ pub fn call_document_loader(
                 loaddocument_callback_for_relative_files(url, options,
                                                     &basepath, &baseuri)
             },
+            #[cfg(any(feature = "internet-access"))]
             HttpFile => {
                 loaddocument_callback_over_http(url, options)
             },
@@ -58,14 +57,14 @@ fn get_existing_jsonld(basepath: &str, file: &str) -> Result<PathBuf, String>{
     return Err(p.display().to_string()+("(.jsonld)"));
 }
 
+#[cfg(any(feature = "internet-access"))]
 fn loaddocument_callback_over_http(
     url: &str, options: &JsonLdLoadDocumentOptions)
     -> Result<JsonLdRemoteDocument, MYERR>
 {
     use oxhttp::Client;
-    use oxhttp::model::{Body, Request, Method, StatusCode, HeaderName, HeaderValue};
+    use oxhttp::model::{Body, Request, StatusCode};
     use oxhttp::model::header::CONTENT_TYPE;
-    use std::io::Read;
 
     let client = Client::new().with_redirection_limit(3);
     let request = match Request::builder().uri(url).body(Body::empty()){

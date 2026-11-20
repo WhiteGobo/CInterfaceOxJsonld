@@ -13,7 +13,6 @@ use crate::parser::parser_config::{
 use crate::parser::intern::{
     TripleHandler,
     call_hook,
-    CallHookError,
 };
 use crate::error::{
     MyIoErr,
@@ -92,14 +91,22 @@ pub extern "C" fn JSONLDConfig_enable_LoadDocumentCallback_over_http(
     mut config: *mut JSONLDConfig,
     ) -> *mut JSONLDConfig
 {
-    if config.is_null() {
-        let x = JSONLDConfig::new();
-        let mybox = Box::new(x);
-        config = Box::into_raw(mybox)
+    #[cfg(any(feature = "internet-access"))]
+    {
+        if config.is_null() {
+            let x = JSONLDConfig::new();
+            let mybox = Box::new(x);
+            config = Box::into_raw(mybox)
+        }
+        let cb = LoadDocumentCallbackOption::HttpFile;
+        unsafe{(*config).callbacks.push(cb);}
+        return config;
     }
-    let cb = LoadDocumentCallbackOption::HttpFile;
-    unsafe{(*config).callbacks.push(cb);}
-    config
+    #[cfg(not(any(feature = "internet-access")))]
+    {
+        free_JSONLDConfig(config);
+        return ptr::null_mut();
+    }
 }
 
 #[unsafe(no_mangle)]
