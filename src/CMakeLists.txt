@@ -1,7 +1,10 @@
 
 add_library(CInterfaceOxJsonld_CHelperlib STATIC CInterfaceOxJsonld_CHelperlib.c)
 corrosion_import_crate(MANIFEST_PATH jsonld/Cargo.toml)
-corrosion_link_libraries(CInterfaceOxJsonld CInterfaceOxJsonld_CHelperlib)
+corrosion_link_libraries(CInterfaceOxJsonld
+	CInterfaceOxJsonld_CHelperlib
+	CIriHelper
+)
 target_sources(CInterfaceOxJsonld INTERFACE
         FILE_SET HEADERS
         BASE_DIRS include

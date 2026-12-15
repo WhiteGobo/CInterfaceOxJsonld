@@ -1,10 +1,13 @@
 use std::ptr;
 use std::fmt;
 use std::error;
-use std::ffi::CString;
+use std::ffi::{CString, CStr};
 use std::os::raw::{c_char, c_void};
-use oxrdf::Quad;
+use oxrdf::{Quad, NamedOrBlankNode, NamedNode, Term, GraphName, TermRef, LiteralRef};
+use oxrdf::vocab::xsd;
 
+
+use crate::ext_cirihelper::{encode_as_n3, free};
 
 enum TERMTYPE {
     Uri = 0,
@@ -18,8 +21,8 @@ pub type TripleHandler = extern "C" fn(
     *const c_char,
     *const c_char, *const c_char, u8,
     *const c_char, u8,
-    *mut c_void) -> i8;
-
+    *mut c_void
+    ) -> i8;
 
 
 fn create_optional_ptr(x: Option<String>)
@@ -67,56 +70,18 @@ impl fmt::Display for CallHookError {
 }
 
 
-
-pub fn call_hook(quad: Quad, hook:TripleHandler, hook_data: *mut c_void)
+pub fn call_hook(quad: Quad, hook: TripleHandler, hook_data: *mut c_void)
     -> Result<(), CallHookError>
 {
-    use oxrdf::{NamedOrBlankNode, Term, GraphName};
-    let (subj_type, subj_val) = match quad.subject {
-        NamedOrBlankNode::NamedNode(x) => (TERMTYPE::Uri, x.into_string()),
-        NamedOrBlankNode::BlankNode(x) => (TERMTYPE::BNode, x.into_string()),
-    };
-    let pred_val = quad.predicate.into_string();
-    let (obj_type, obj_val, obj_suffix): (TERMTYPE, String, Option<String>) = match quad.object {
-        Term::NamedNode(x) => (TERMTYPE::Uri, x.into_string(), None),
-        Term::BlankNode(x) => (TERMTYPE::BNode, x.into_string(), None),
-        Term::Literal(x) => match (x.language(), x.datatype().as_str()) {
-            (Some(l), _) => (
-                TERMTYPE::LangLiteral, x.value().to_string(),
-                Some(l.to_string())),
-            (_, "http://www.w3.org/2001/XMLSchema#string")
-                => (TERMTYPE::TypedLiteral, x.value().to_string(), None),
-            (_, d)
-                => (TERMTYPE::TypedLiteral, x.value().to_string(), Some(d.to_string())),
-        },
-    };
-    let (graph_type, graph_val) = match quad.graph_name {
-        GraphName::NamedNode(x) => (TERMTYPE::Uri, Some(x.into_string())),
-        GraphName::BlankNode(x) => (TERMTYPE::BNode, Some(x.into_string())),
-        GraphName::DefaultGraph => (TERMTYPE::Uri, None),
-    };
-    let Ok(subj_val_c) = CString::new(subj_val) else {
-        return Err(CallHookError::TransformSubjVal);
-    };
-    let Ok(pred_val_c) = CString::new(pred_val) else {
-        return Err(CallHookError::TransformPredVal);
-    };
-    let Ok(obj_val_c) = CString::new(obj_val) else {
-        return Err(CallHookError::TransformObjVal);
-    };
-    let (_obj_suffix_c, obj_suffix_ptr) = match create_optional_ptr(obj_suffix){
-        Ok(x) => x,
-        _ => {return Err(CallHookError::TransformObjSuffix);}
-    };
-    let (_graph_id_c, graph_id_ptr) = match create_optional_ptr(graph_val){
-        Ok(x) => x,
-        _ => {return Err(CallHookError::TransformGraphId);}
-    };
+    let subj: Wrapper = quad.subject.into();
+    let pred: Wrapper = quad.predicate.into();
+    let obj: Wrapper = quad.object.into();
+    let graph: Wrapper = quad.graph_name.into();
     let err = hook(
-        subj_val_c.as_ptr(), subj_type as u8,
-        pred_val_c.as_ptr(),
-        obj_val_c.as_ptr(), obj_suffix_ptr, obj_type as u8,
-        graph_id_ptr, graph_type as u8,
+        subj.get_c_value(), subj.get_type(),
+        pred.get_c_value(),
+        obj.get_c_value(), obj.get_c_suffix(), obj.get_type(),
+        graph.get_c_value(), graph.get_type(),
         hook_data);
     if err != 0 {
         return Err(CallHookError::DuringCall(err))
@@ -124,3 +89,185 @@ pub fn call_hook(quad: Quad, hook:TripleHandler, hook_data: *mut c_void)
     return Ok(());
 }
 
+
+enum MyClass {
+    Subject(NamedOrBlankNode),
+    Predicate(NamedNode),
+    Object(Term),
+    Graph(GraphName),
+}
+
+struct Wrapper {
+    cval_container: CString,
+    cval: *const c_char,
+    container_csuffix: Option<CString>,
+    csuffix: *const c_char,
+    termtype: u8
+}
+
+impl Wrapper {
+    fn get_c_value(&self) -> *const c_char {
+        self.cval
+    }
+    fn get_c_suffix(&self) -> *const c_char {
+        self.csuffix
+    }
+    fn get_type(&self) -> u8 {
+        self.termtype
+    }
+}
+
+impl Wrapper {
+    fn new(base: MyClass) -> Self {
+        let termtype = base.get_type();
+        let (container, cval) = base.get_cval_string();
+        let (container_csuffix, csuffix) = base.get_csuffix();
+        unsafe{Wrapper {
+            cval_container: container,
+            cval: cval,
+            container_csuffix: container_csuffix,
+            csuffix: csuffix,
+            termtype: termtype,
+        }}
+    }
+}
+
+impl From<NamedOrBlankNode> for Wrapper {
+    fn from(value: NamedOrBlankNode) -> Self {
+        let base = MyClass::Subject(value);
+        Wrapper::new(base)
+    }
+}
+impl From<NamedNode> for Wrapper {
+    fn from(value: NamedNode) -> Self {
+        let base = MyClass::Predicate(value);
+        Wrapper::new(base)
+    }
+}
+impl From<Term> for Wrapper {
+    fn from(value: Term) -> Self {
+        let base = MyClass::Object(value);
+        Wrapper::new(base)
+    }
+}
+impl From<GraphName> for Wrapper {
+    fn from(value: GraphName) -> Self {
+        let base = MyClass::Graph(value);
+        Wrapper::new(base)
+    }
+}
+
+fn literal_to_n3(lit: LiteralRef) -> CString {
+    let x = lit.value();
+    let as_vec: Vec<u8> = x.into(); //needed to get correct length
+    unsafe {
+        let n3: *mut c_char = encode_as_n3(as_vec.as_ptr(), as_vec.len());
+        let ret = if n3.is_null(){
+            let q = vec![];
+            CString::from_vec_unchecked(q.into())
+        } else {
+            let tmp = CStr::from_ptr(n3);
+            tmp.to_owned()
+        };
+        free(n3);
+        ret
+    }
+}
+
+impl MyClass {
+    fn _get_csuffix(&self) -> Option<CString> {
+        let val_str: Option<&str> = match self {
+            MyClass::Object(x) => match x {
+                    Term::Literal(lit) => {
+                        if let Some(y) = lit.language() {
+                            Some(y)
+                        } else if xsd::STRING == lit.datatype() {
+                            None
+                        } else {
+                            Some(lit.datatype().as_str())
+                        }
+                    },
+                    _ => None,
+            },
+            _ => None,
+        };
+        match val_str {
+            None => None,
+            Some(x) => unsafe{
+                Some(CString::from_vec_unchecked(x.into()))
+            },
+        }
+    }
+    fn _get_cvalue(&self) -> CString {
+        let val_str: &str = match self {
+            MyClass::Subject(x) => match x {
+                NamedOrBlankNode::NamedNode(y) => y.as_str(),
+                NamedOrBlankNode::BlankNode(y) => y.as_str(),
+            },
+            MyClass::Predicate(y) => y.as_str(),
+            MyClass::Object(x) => match x {
+                    Term::NamedNode(y) => y.as_str(),
+                    Term::BlankNode(y) => y.as_str(),
+                    Term::Literal(lit) => {
+                        return literal_to_n3(lit.as_ref());
+                    },
+                    //Term::Triple(_) => 1,
+            },
+            MyClass::Graph(x) => match x {
+                GraphName::NamedNode(y) => y.as_str(),
+                GraphName::BlankNode(y) => y.as_str(),
+                GraphName::DefaultGraph => "",
+            },
+        };
+        unsafe{
+            CString::from_vec_unchecked(val_str.into())
+        }
+    }
+    fn get_csuffix(&self) -> (Option<CString>, *const c_char) {
+        let container = self._get_csuffix();
+        match container {
+            None => (None, ptr::null()),
+            Some(c) => {
+                let ptr = c.as_ptr();
+                (Some(c), ptr)
+            }
+        }
+    }
+
+    fn get_cval_string(&self) -> (CString, *const c_char) {
+        let ret = self._get_cvalue();
+        let ret_ptr = match self {
+            MyClass::Graph(GraphName::DefaultGraph) => {
+                ptr::null()
+            },
+            _ => {
+                ret.as_ptr()
+            },
+        };
+        (ret, ret_ptr)
+    }
+
+    fn get_type(&self) -> u8 {
+        match self {
+            MyClass::Subject(x) => match x {
+                NamedOrBlankNode::NamedNode(_) => 0,
+                NamedOrBlankNode::BlankNode(_) => 1,
+            },
+            MyClass::Predicate(_) => 0,
+            MyClass::Object(x) => match x {
+                    Term::NamedNode(_) => 0,
+                    Term::BlankNode(_) => 1,
+                    Term::Literal(lit) => match lit.language() {
+                        None => 2,
+                        Some(_) => 3,
+                    },
+                    //Term::Triple(_) => 1,
+            },
+            MyClass::Graph(x) => match x {
+                GraphName::NamedNode(_) => 0,
+                GraphName::BlankNode(_) => 1,
+                GraphName::DefaultGraph => 1,
+            },
+        }
+    }
+}

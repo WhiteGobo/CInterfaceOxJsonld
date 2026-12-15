@@ -25,6 +25,7 @@ use crate::serializer::genterms::{
     generate_IdentifiedNode, generate_IRI, generate_Term, generate_Graph,
 };
 
+
 unsafe extern "C" {
     pub unsafe fn copy2cstring(input: *mut c_uchar) -> *mut c_uchar;
 }
