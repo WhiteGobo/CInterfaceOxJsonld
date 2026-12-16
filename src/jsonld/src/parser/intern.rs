@@ -7,7 +7,7 @@ use oxrdf::{Quad, NamedOrBlankNode, NamedNode, Term, GraphName, TermRef, Literal
 use oxrdf::vocab::xsd;
 
 
-use crate::ext_cirihelper::{encode_as_n3, free};
+use crate::ext_cirihelper::{normalize_as_n3, free};
 
 enum TERMTYPE {
     Uri = 0,
@@ -161,7 +161,7 @@ fn literal_to_n3(lit: LiteralRef) -> CString {
     let x = lit.value();
     let as_vec: Vec<u8> = x.into(); //needed to get correct length
     unsafe {
-        let n3: *mut c_char = encode_as_n3(as_vec.as_ptr(), as_vec.len());
+        let n3: *mut c_char = normalize_as_n3(as_vec.as_ptr(), as_vec.len());
         let ret = if n3.is_null(){
             let q = vec![];
             CString::from_vec_unchecked(q.into())

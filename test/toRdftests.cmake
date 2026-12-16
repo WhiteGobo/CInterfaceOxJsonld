@@ -29,7 +29,7 @@ foreach( x IN ITEMS
 		"testsuite-#tep02" "testsuite-#ter42"
 		"testsuite-#ttn01" "testsuite-#tm005"
 		"testsuite-#tli13" "testsuite-#tli12"
-		"testsuite-#tjs17"
+		"testsuite-#tjs12" "testsuite-#tjs13"
 		"testsuite-#te091"
 		"testsuite-#te090" "testsuite-#te089" "testsuite-#te077"
 		"testsuite-#te071" "testsuite-#te062" "testsuite-#te026"
