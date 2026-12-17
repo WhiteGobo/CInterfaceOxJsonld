@@ -10,7 +10,7 @@ use crate::parser::document_loader::{
 use crate::parser::parser_config::{
     JSONLDConfig,
 };
-use crate::parser::intern::{
+use crate::parser::callhook::{
     TripleHandler,
     call_hook,
 };

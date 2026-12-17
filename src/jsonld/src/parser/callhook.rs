@@ -157,8 +157,24 @@ impl From<GraphName> for Wrapper {
     }
 }
 
+fn replace_singular_reverse_solidus(val: &str) -> String {
+    let mut ret = String::new();
+    let mut iter = val.split('\\');
+    match iter.next() {
+        Some(x) => {
+            ret.push_str(x);
+        },
+        None => {return val.to_owned();},
+    }
+    for x in iter {
+        ret.push_str("\\\\");
+        ret.push_str(x);
+    }
+    return ret;
+}
+
 fn literal_to_n3(lit: LiteralRef) -> CString {
-    let x = lit.value();
+    let x = replace_singular_reverse_solidus(lit.value());
     let as_vec: Vec<u8> = x.into(); //needed to get correct length
     unsafe {
         let n3: *mut c_char = normalize_as_n3(as_vec.as_ptr(), as_vec.len());
