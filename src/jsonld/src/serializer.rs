@@ -122,8 +122,8 @@ pub mod genterms {
             Ok(x) => x.to_owned(),
             Err(_) => {return Err(());},
         };
-        obj = (&obj).replace("\\\n", "\n");
-        obj = (&obj).replace("\\\t", "\n");
+        obj = (&obj).replace("\\n", "\n");
+        obj = (&obj).replace("\\t", "\t");
         obj = (&obj).replace("\\\'", "\'");
         obj = (&obj).replace("\\\"", "\"");
         obj = (&obj).replace("\\\\", "\\");
@@ -151,8 +151,8 @@ pub mod genterms {
             Ok(x) => x.to_owned(),
             Err(_) => {return Err(());},
         };
-        obj = (&obj).replace("\\\n", "\n");
-        obj = (&obj).replace("\\\t", "\n");
+        obj = (&obj).replace("\\n", "\n");
+        obj = (&obj).replace("\\t", "\t");
         obj = (&obj).replace("\\\'", "\'");
         obj = (&obj).replace("\\\"", "\"");
         obj = (&obj).replace("\\\\", "\\");
