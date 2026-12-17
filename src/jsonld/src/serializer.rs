@@ -122,8 +122,13 @@ pub mod genterms {
             Ok(x) => x.to_owned(),
             Err(_) => {return Err(());},
         };
-
+        obj = (&obj).replace("\\\n", "\n");
+        obj = (&obj).replace("\\\t", "\n");
+        obj = (&obj).replace("\\\'", "\'");
+        obj = (&obj).replace("\\\"", "\"");
+        obj = (&obj).replace("\\\\", "\\");
         let obj_ref: &str = obj.as_ref();
+
         let ret: Term = if value_suffix.is_null(){
             Literal::new_language_tagged_literal_unchecked(obj_ref, "").into()
         } else {
@@ -147,9 +152,9 @@ pub mod genterms {
             Err(_) => {return Err(());},
         };
         obj = (&obj).replace("\\\n", "\n");
+        obj = (&obj).replace("\\\t", "\n");
         obj = (&obj).replace("\\\'", "\'");
         obj = (&obj).replace("\\\"", "\"");
-        obj = (&obj).replace("\\u", "u");
         obj = (&obj).replace("\\\\", "\\");
         let obj_ref: &str = obj.as_ref();
 
