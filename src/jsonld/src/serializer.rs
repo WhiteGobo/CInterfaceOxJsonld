@@ -141,32 +141,44 @@ pub mod genterms {
     }
 
     fn transform_n3_to_ox(value: *const c_char) -> Result<Vec<u8>, ()> {
+        use std::cmp::min;
         let mut qq: Vec<u8> = Vec::new();
         let val_bytes: &[u8] = match unsafe{ CStr::from_ptr(value) }.to_str() {
             Ok(x) => x.as_bytes(),
             Err(_) => {return Err(());},
         };
         let mut i: usize = 0;
-        while let Some(x) = val_bytes.get(i..i+2) {
-            qq.push(match x {
-                [b'\\', b'\\'] => {i+=1; b'\\'},
-                [b'\\', b'n'] => {i+=1; b'\n'},
-                [b'\\', b't'] => {i+=1; b'\t'},
-                [b'\\', b'\''] => {i+=1; b'\''},
-                [b'\\', b'\"'] => {i+=1; b'\"'},
-                [a, _] => {*a},
+        while let Some(x) = val_bytes.get(i..min(i+3, val_bytes.len())) {
+            match x {
+                [b'\\', b'\\', b'u'] => {
+                    i+=2;
+                    qq.extend(b"\\\\u");
+                },
+                [b'\\', b'\\', _] | [b'\\', b'\\'] => {
+                    i+=1; qq.push(b'\\');
+                },
+                [b'\\', b'n', _] | [b'\\', b'n'] => {
+                    i+=1; qq.push(b'\n');
+                },
+                [b'\\', b't', _] | [b'\\', b't'] => {
+                    i+=1; qq.push(b'\t');
+                },
+                [b'\\', b'\'', _] | [b'\\', b'\''] => {
+                    i+=1; qq.push(b'\'');
+                },
+                [b'\\', b'\"', _] | [b'\\', b'\"'] => {
+                    i+=1; qq.push(b'\"');
+                },
+                [a, _, _] | [a, _] | [a] => {
+                    qq.push(*a);
+                },
                 _ => {break;},
-            });
-            i += 1;
-        }
-        if i < val_bytes.len(){
-            match val_bytes.last() {
-                Some(x) => {qq.push(*x);},
-                None => {},
             }
+            i += 1;
         }
         Ok(qq)
     }
+
     fn generate_typed_literal(
         value: *const c_char, value_suffix: *const c_char,
         serializer: &mut JSONLDSerializer,
