@@ -14,13 +14,18 @@
 static int parse_args(int argc, char *argv[]);
 static int check_negative_test_result(int err);
 
+typedef struct s_HandlerData {
+	TripleStream* triple_stream;
+	JSONLDSerializer* jsonld_serializer;
+} HandlerData;
+
 static int8_t my_triplehandler(
                 const char* subject, uint8_t subject_type,
                 const char* predicate,
                 const char* object, const char* object_suffix,
                 uint8_t object_type,
                 const char* graph_id, uint8_t graph_type,
-                void* user);
+                HandlerData* user);
 
 static char* load_input_into_memory();
 
@@ -121,8 +126,15 @@ int main(int argc, char *argv[]){
 			exit(EXIT_FAILURE);
 		}
 	}
-	err = parse_jsonld(input, my_triplehandler, input_graph, config);
+	HandlerData user = {
+		.triple_stream = input_graph,
+		.jsonld_serializer =  JSONLD_SER_start(),
+	};
+	err = parse_jsonld(input, (TripleHandler*) my_triplehandler, &user, config);
 	free(input);
+	char* reserialized = JSONLD_SER_finish(user.jsonld_serializer);
+	fprintf(stderr, "reserialized:\n%s\n", reserialized);
+	free(reserialized);
 	switch(testtype) {
 		case NegativeSyntaxTest:
 			free_JSONLDConfig(config);
@@ -153,8 +165,12 @@ int main(int argc, char *argv[]){
 	}
 	fprintf(stderr, "\nparse expectfile: %s\n", expectfile);
 	test_graph = new_TripleStream();
+	HandlerData user2 = {
+		.triple_stream = test_graph,
+		.jsonld_serializer = NULL,
+	};
 	err = nquads_parse_file(expectfile,
-			(TripleHandler*) my_triplehandler, test_graph);
+			(TripleHandler*) my_triplehandler, &user2);
 	switch(err){
 		case 0:
 			break;
@@ -305,14 +321,15 @@ static int8_t my_triplehandler(
                 const char* object, const char* object_suffix,
                 uint8_t object_type,
                 const char* graph_id, uint8_t graph_type,
-                void* user)
+                HandlerData* user)
 {
+	int err;
 	if(graph_id != NULL){
 		fprintf(stderr, "quad(");
 	} else {
 		fprintf(stderr, "triple(");
 	}
-	TripleStream* qq = (TripleStream*) user;
+	TripleStream* qq = user->triple_stream;
 	print_term(stderr, subject, NULL, subject_type);
 	fprintf(stderr, ", ");
 	print_term(stderr, predicate, NULL, URI);
@@ -333,6 +350,12 @@ static int8_t my_triplehandler(
 			object, object_suffix, object_type,
 			graph_id, graph_type,
 			qq);
+	if (user->jsonld_serializer != NULL){
+		err = JSONLD_SER_add(subject, subject_type, predicate, object, object_suffix, object_type, graph_id, graph_type, user->jsonld_serializer);
+		if(err != 0){
+			fprintf(stderr, "Failed to add triple with %d\n", err);
+		}
+	}
 	return 0;
 }
 

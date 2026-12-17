@@ -118,48 +118,71 @@ pub mod genterms {
         serializer: &mut JSONLDSerializer,
         ) -> Result<Term, ()> 
     {
-        let mut obj = match unsafe{ CStr::from_ptr(value) }.to_str() {
-            Ok(x) => x.to_owned(),
+        let qq = match transform_n3_to_ox(value){
+            Ok(x) => x,
             Err(_) => {return Err(());},
         };
-        obj = (&obj).replace("\\n", "\n");
-        obj = (&obj).replace("\\t", "\t");
-        obj = (&obj).replace("\\\'", "\'");
-        obj = (&obj).replace("\\\"", "\"");
-        obj = (&obj).replace("\\\\", "\\");
-        let obj_ref: &str = obj.as_ref();
+        let value_ox = match str::from_utf8(qq.as_slice()){
+            Ok(x) => x,
+            Err(_) => {return Err(());},
+        };
 
         let ret: Term = if value_suffix.is_null(){
-            Literal::new_language_tagged_literal_unchecked(obj_ref, "").into()
+            Literal::new_language_tagged_literal_unchecked(value_ox, "").into()
         } else {
             let suf_c = unsafe{ CStr::from_ptr(value_suffix) };
             let suf = match suf_c.to_str() {
                 Ok(x) => x,
                 Err(_) => {return Err(());},
             };
-            Literal::new_language_tagged_literal_unchecked(obj_ref, suf).into()
+            Literal::new_language_tagged_literal_unchecked(value_ox, suf).into()
         };
         Ok(ret)
     }
 
+    fn transform_n3_to_ox(value: *const c_char) -> Result<Vec<u8>, ()> {
+        let mut qq: Vec<u8> = Vec::new();
+        let val_bytes: &[u8] = match unsafe{ CStr::from_ptr(value) }.to_str() {
+            Ok(x) => x.as_bytes(),
+            Err(_) => {return Err(());},
+        };
+        let mut i: usize = 0;
+        while let Some(x) = val_bytes.get(i..i+2) {
+            qq.push(match x {
+                [b'\\', b'\\'] => {i+=1; b'\\'},
+                [b'\\', b'n'] => {i+=1; b'\n'},
+                [b'\\', b't'] => {i+=1; b'\t'},
+                [b'\\', b'\''] => {i+=1; b'\''},
+                [b'\\', b'\"'] => {i+=1; b'\"'},
+                [a, _] => {*a},
+                _ => {break;},
+            });
+            i += 1;
+        }
+        if i < val_bytes.len(){
+            match val_bytes.last() {
+                Some(x) => {qq.push(*x);},
+                None => {},
+            }
+        }
+        Ok(qq)
+    }
     fn generate_typed_literal(
         value: *const c_char, value_suffix: *const c_char,
         serializer: &mut JSONLDSerializer,
         ) -> Result<Term, ()> 
     {
-        let mut obj = match unsafe{ CStr::from_ptr(value) }.to_str() {
-            Ok(x) => x.to_owned(),
+        let qq = match transform_n3_to_ox(value){
+            Ok(x) => x,
             Err(_) => {return Err(());},
         };
-        obj = (&obj).replace("\\n", "\n");
-        obj = (&obj).replace("\\t", "\t");
-        obj = (&obj).replace("\\\'", "\'");
-        obj = (&obj).replace("\\\"", "\"");
-        obj = (&obj).replace("\\\\", "\\");
-        let obj_ref: &str = obj.as_ref();
+        let qq2 = match str::from_utf8(qq.as_slice()){
+            Ok(x) => x,
+            Err(_) => {return Err(());},
+        };
 
         let ret: Term = if value_suffix.is_null(){
-            Literal::new_simple_literal(obj_ref).into()
+            Literal::new_simple_literal(qq2).into()
         } else {
             let suf_c = unsafe{ CStr::from_ptr(value_suffix) };
             let suf_iri = match suf_c.to_str() {
@@ -169,7 +192,7 @@ pub mod genterms {
                 },
                 Err(_) => {return Err(());},
             };
-            Literal::new_typed_literal(obj_ref, suf_iri).into()
+            Literal::new_typed_literal(qq2, suf_iri).into()
         };
         Ok(ret.into())
     }
