@@ -1,6 +1,9 @@
 pub mod config {
     use oxjsonld::{JsonLdSerializer, WriterJsonLdSerializer};
-    use oxrdf::{GraphNameRef, NamedNodeRef, TermRef, NamedOrBlankNodeRef, BlankNodeRef, BlankNode};
+    use oxrdf::{GraphNameRef, NamedNodeRef, TermRef, NamedOrBlankNodeRef,
+        BlankNodeRef,
+        BlankNode,
+    };
     use std::collections::HashMap;
 
     pub struct JSONLDSerializer {
@@ -78,7 +81,9 @@ pub mod genterms {
     use crate::serializer::config::{
         JSONLDSerializer,
     };
-    use oxrdf::{GraphNameRef, LiteralRef, NamedNodeRef, TermRef, NamedOrBlankNodeRef};
+    use oxrdf::{GraphNameRef, LiteralRef, NamedNodeRef, TermRef, NamedOrBlankNodeRef,
+        Term, Literal,
+    };
     use std::ffi::{c_char, CStr};
 
     pub fn generate_IdentifiedNode<'a>(
@@ -108,11 +113,68 @@ pub mod genterms {
         }
     }
 
+    fn generate_lang_literal(
+        value: *const c_char, value_suffix: *const c_char,
+        serializer: &mut JSONLDSerializer,
+        ) -> Result<Term, ()> 
+    {
+        let mut obj = match unsafe{ CStr::from_ptr(value) }.to_str() {
+            Ok(x) => x.to_owned(),
+            Err(_) => {return Err(());},
+        };
+
+        let obj_ref: &str = obj.as_ref();
+        let ret: Term = if value_suffix.is_null(){
+            Literal::new_language_tagged_literal_unchecked(obj_ref, "").into()
+        } else {
+            let suf_c = unsafe{ CStr::from_ptr(value_suffix) };
+            let suf = match suf_c.to_str() {
+                Ok(x) => x,
+                Err(_) => {return Err(());},
+            };
+            Literal::new_language_tagged_literal_unchecked(obj_ref, suf).into()
+        };
+        Ok(ret)
+    }
+
+    fn generate_typed_literal(
+        value: *const c_char, value_suffix: *const c_char,
+        serializer: &mut JSONLDSerializer,
+        ) -> Result<Term, ()> 
+    {
+        let mut obj = match unsafe{ CStr::from_ptr(value) }.to_str() {
+            Ok(x) => x.to_owned(),
+            Err(_) => {return Err(());},
+        };
+        obj = (&obj).replace("\\\n", "\n");
+        obj = (&obj).replace("\\\'", "\'");
+        obj = (&obj).replace("\\\"", "\"");
+        obj = (&obj).replace("\\u", "u");
+        obj = (&obj).replace("\\\\", "\\");
+        let obj_ref: &str = obj.as_ref();
+
+        let ret: Term = if value_suffix.is_null(){
+            Literal::new_simple_literal(obj_ref).into()
+        } else {
+            let suf_c = unsafe{ CStr::from_ptr(value_suffix) };
+            let suf_iri = match suf_c.to_str() {
+                Ok(suf) => match NamedNodeRef::new(suf) {
+                    Ok(x) => x,
+                    Err(_) => {return Err(());},
+                },
+                Err(_) => {return Err(());},
+            };
+            Literal::new_typed_literal(obj_ref, suf_iri).into()
+        };
+        Ok(ret.into())
+    }
+
+   
     pub fn generate_Term<'a>(
         value: *const c_char, value_suffix: *const c_char,
         value_type: u8,
         serializer: &'a mut JSONLDSerializer,
-        ) -> Result<TermRef<'a>, ()>
+        ) -> Result<Term, ()>
     {
         if value.is_null(){
             return Err(());
@@ -132,33 +194,8 @@ pub mod genterms {
                 Some(x) => Ok(x.into()),
                 None => Err(()),
             },
-            2 => {
-                if value_suffix.is_null(){
-                    Ok(LiteralRef::new_simple_literal(obj).into())
-                } else {
-                    let suf_c = unsafe{ CStr::from_ptr(value_suffix) };
-                    let suf_iri = match suf_c.to_str() {
-                        Ok(suf) => match NamedNodeRef::new(suf) {
-                            Ok(x) => x,
-                            Err(_) => {return Err(());},
-                        },
-                        Err(_) => {return Err(());},
-                    };
-                    Ok(LiteralRef::new_typed_literal(obj, suf_iri).into())
-                }
-            }
-            3 => {
-                if value_suffix.is_null(){
-                    Ok(LiteralRef::new_language_tagged_literal_unchecked(obj, "").into())
-                } else {
-                    let suf_c = unsafe{ CStr::from_ptr(value_suffix) };
-                    let suf = match suf_c.to_str() {
-                        Ok(x) => x,
-                        Err(_) => {return Err(());},
-                    };
-                    Ok(LiteralRef::new_language_tagged_literal_unchecked(obj, suf).into())
-                }
-            }
+            2 => generate_typed_literal(value, value_suffix, serializer),
+            3 => generate_lang_literal(value, value_suffix, serializer),
             _ => Err(())
         }
     }

@@ -323,7 +323,7 @@ pub extern "C" fn JSONLD_SER_add(
             Ok(x) => x,
             Err(_) => {return -5;},
         };
-        (*serializer).serialize_quad(subj, pred, obj, graph);
+        (*serializer).serialize_quad(subj, pred, obj.as_ref(), graph);
     }
     return 0;
 }
